@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111827">
+<title>Ali Gym Clients</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f8fafc;background:#0b1220}
+*{box-sizing:border-box}body{margin:0}header{padding:22px 18px;background:#111827;border-bottom:1px solid #263244;position:sticky;top:0;z-index:2}
+h1{font-size:22px;margin:0}header p{margin:5px 0 0;color:#9ca3af;font-size:12px;letter-spacing:1px}
+main{max-width:760px;margin:auto;padding:16px}.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:#151f30;border:1px solid #29364a;border-radius:15px;padding:15px;margin-bottom:12px}
+.stat small,.muted{color:#9ca3af}.stat strong{display:block;font-size:25px;margin-top:5px}.green{color:#4ade80}.amber{color:#fbbf24}
+button{border:0;border-radius:11px;padding:12px 14px;font-weight:650;background:#2563eb;color:white;cursor:pointer}
+button.secondary{background:#263449}button.danger{background:#7f1d1d}button.whatsapp{background:#15803d}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.actions button{font-size:13px;padding:9px 11px}
+input,select{width:100%;padding:12px;border-radius:10px;border:1px solid #39475c;background:#0d1727;color:white;margin:5px 0 12px;font:inherit}
+label{font-size:13px;color:#cbd5e1}.row{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.tabs{display:flex;gap:7px;margin:15px 0;overflow:auto}.tabs button{white-space:nowrap}.tabs button.active{background:#475569}
+.client h3{margin:0;font-size:17px}.client p{margin:5px 0;color:#aab5c5;font-size:13px}
+.badge{font-size:11px;border-radius:20px;padding:5px 8px;background:#713f12;color:#fde68a}.badge.paid{background:#14532d;color:#bbf7d0}
+.hidden{display:none}.section-title{margin:22px 0 10px;font-size:17px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+hr{border:0;border-top:1px solid #29364a;margin:12px 0}.empty{text-align:center;color:#9ca3af;padding:25px}
+footer{color:#7f8da3;font-size:11px;text-align:center;padding:25px}
+</style>
+</head>
+<body>
+<header><h1>ALI GYM CLIENTS</h1><p>YOUR PRIVATE CLIENT & PAYMENT MANAGER</p></header>
+<main>
+  <div class="stats">
+    <div class="card stat"><small>Total clients</small><strong id="count">0</strong></div>
+    <div class="card stat"><small>Total collected</small><strong class="green" id="collected">AED 0</strong></div>
+    <div class="card stat" style="grid-column:1/-1"><small>Outstanding balance</small><strong class="amber" id="due">AED 0</strong></div>
+  </div>
+  <div class="actions">
+    <button id="addToggle">＋ Add client</button>
+    <button class="secondary" id="exportBtn">Export backup</button>
+    <button class="secondary" id="importBtn">Import backup</button>
+    <input id="importFile" type="file" accept="application/json" class="hidden">
+  </div>
+
+  <section id="formCard" class="card hidden">
+    <h2 id="formTitle" style="font-size:18px;margin-top:0">Add a client</h2>
+    <form id="clientForm">
+      <input type="hidden" id="editId">
+      <label>Client name *</label><input id="name" required placeholder="Full name">
+      <label>Phone number *</label><input id="phone" required type="tel" placeholder="+971...">
+      <div class="grid2">
+        <div><label>Service</label><select id="service"><option>Gym membership</option><option>Personal training</option><option>Membership + PT</option><option>Other</option></select></div>
+        <div><label>Total fee (AED) *</label><input id="fee" required type="number" min="0" step=".01" placeholder="1200"></div>
+      </div>
+      <label>Initial amount paid (AED)</label><input id="initialPaid" type="number" min="0" step=".01" value="0">
+      <div class="grid2">
+        <div><label>Follow-up date</label><input id="follow" type="date"></div>
+        <div><label>Appointment date & time</label><input id="appointment" type="datetime-local"></div>
+      </div>
+      <label>Notes</label><input id="notes" placeholder="Membership details, preferences, etc.">
+      <div class="actions"><button type="submit">Save client</button><button type="button" class="secondary" id="cancelForm">Cancel</button></div>
+    </form>
+  </section>
+
+  <h2 class="section-title">Clients</h2>
+  <div class="tabs">
+    <button class="active" data-filter="All">All</button><button class="secondary" data-filter="Pending">Pending</button><button class="secondary" data-filter="Paid">Paid</button><button class="secondary" data-filter="Follow-up">Follow-ups</button>
+  </div>
+  <input id="search" placeholder="Search by client name or phone...">
+  <div id="clients"></div>
+  <h2 class="section-title">Upcoming appointments & follow-ups</h2>
+  <div id="upcoming"></div>
+  <footer>Ali Gym Clients · Data is saved on this device/browser. Export backups regularly. Do not store sensitive payment-card details here.</footer>
+</main>
+
+<script>
+const KEY='aliGymClients_v1';
+let clients=JSON.parse(localStorage.getItem(KEY)||'[]'), filter='All';
+const $=id=>document.getElementById(id), money=n=>'AED '+Number(n||0).toFixed(2);
+function save(){localStorage.setItem(KEY,JSON.stringify(clients));render()}
+function balance(c){return Math.max(0,Number(c.fee)-c.payments.reduce((s,p)=>s+Number(p.amount),0))}
+function paid(c){return c.payments.reduce((s,p)=>s+Number(p.amount),0)}
+function dateLabel(v){if(!v)return '';let d=new Date(v);return isNaN(d)?v:d.toLocaleString([], {dateStyle:'medium',timeStyle:v.includes('T')?'short':undefined})}
+function render(){
+ $('count').textContent=clients.length;
+ $('collected').textContent=money(clients.reduce((s,c)=>s+paid(c),0));
+ $('due').textContent=money(clients.reduce((s,c)=>s+balance(c),0));
+ let q=$('search').value.toLowerCase();
+ let list=clients.filter(c=>(c.name+' '+c.phone).toLowerCase().includes(q));
+ if(filter==='Pending')list=list.filter(c=>balance(c)>0);
+ if(filter==='Paid')list=list.filter(c=>balance(c)===0);
+ if(filter==='Follow-up')list=list.filter(c=>c.follow);
+ $('clients').innerHTML=list.length?list.map(c=>`
+ <article class="card client">
+  <div class="row"><h3>${esc(c.name)}</h3><span class="badge ${balance(c)===0?'paid':''}">${balance(c)===0?'Paid':'Payment pending'}</span></div>
+  <p>${esc(c.phone)} · ${esc(c.service||'')}</p>
+  <div class="row"><span class="muted">Total fee</span><b>${money(c.fee)}</b></div>
+  <div class="row"><span class="muted">Paid</span><b class="green">${money(paid(c))}</b></div>
+  <div class="row"><span class="muted">Balance</span><b class="amber">${money(balance(c))}</b></div>
+  ${c.follow?`<p>☎ Follow-up: ${dateLabel(c.follow)}</p>`:''}
+  ${c.appointment?`<p>▦ Appointment: ${dateLabel(c.appointment)}</p>`:''}
+  ${c.notes?`<p>Notes: ${esc(c.notes)}</p>`:''}
+  <div class="actions">
+   <button onclick="addPayment('${c.id}')" ${balance(c)===0?'disabled':''}>＋ Record payment</button>
+   <button class="secondary" onclick="editClient('${c.id}')">Edit</button>
+   <button class="whatsapp" onclick="wa('${c.id}')">WhatsApp</button>
+   <button class="danger" onclick="deleteClient('${c.id}')">Delete</button>
+  </div>
+ </article>`).join(''):'<div class="card empty">No clients found. Add your first client above.</div>';
+ let upcoming=clients.filter(c=>c.follow||c.appointment).sort((a,b)=>(a.appointment||a.follow).localeCompare(b.appointment||b.follow));
+ $('upcoming').innerHTML=upcoming.length?upcoming.map(c=>`<div class="card"><b>${esc(c.name)}</b><p>${c.appointment?'Appointment: '+dateLabel(c.appointment):''}</p><p>${c.follow?'Follow-up: '+dateLabel(c.follow):''}</p></div>`).join(''):'<div class="card empty">No dates scheduled yet.</div>';
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
+function resetForm(){$('clientForm').reset();$('editId').value='';$('initialPaid').value='0';$('formTitle').textContent='Add a client';$('formCard').classList.add('hidden')}
+$('addToggle').onclick=()=>{$('formCard').classList.toggle('hidden');$('formTitle').textContent='Add a client'};
+$('cancelForm').onclick=resetForm;
+$('clientForm').onsubmit=e=>{
+ e.preventDefault();
+ let id=$('editId').value, fee=Number($('fee').value), initial=Number($('initialPaid').value||0);
+ if(fee<0||initial<0){alert('Amounts cannot be negative.');return}
+ if(id){
+  let c=clients.find(x=>x.id===id); c.name=$('name').value.trim();c.phone=$('phone').value.trim();c.service=$('service').value;c.fee=fee;c.follow=$('follow').value;c.appointment=$('appointment').value;c.notes=$('notes').value;
+  if(initial>0)c.payments.push({amount:initial,date:new Date().toISOString(),note:'Payment entered while editing'});
+ }else{
+  if(initial>fee){alert('Initial payment cannot exceed total fee.');return}
+  clients.unshift({id:crypto.randomUUID(),name:$('name').value.trim(),phone:$('phone').value.trim(),service:$('service').value,fee,follow:$('follow').value,appointment:$('appointment').value,notes:$('notes').value,payments:initial?[{amount:initial,date:new Date().toISOString(),note:'Initial payment'}]:[]});
+ }
+ save();resetForm();
+};
+window.addPayment=id=>{let c=clients.find(x=>x.id===id),v=prompt(`Balance due: ${money(balance(c))}\\nEnter payment received (AED):`);if(v===null)return;let n=Number(v);if(!Number.isFinite(n)||n<=0||n>balance(c)){alert('Enter a valid amount up to the remaining balance.');return}c.payments.push({amount:n,date:new Date().toISOString(),note:'Payment'});save()};
+window.editClient=id=>{let c=clients.find(x=>x.id===id);$('editId').value=id;$('name').value=c.name;$('phone').value=c.phone;$('service').value=c.service;$('fee').value=c.fee;$('initialPaid').value='0';$('follow').value=c.follow||'';$('appointment').value=c.appointment||'';$('notes').value=c.notes||'';$('formTitle').textContent='Edit client';$('formCard').classList.remove('hidden');window.scrollTo({top:0,behavior:'smooth'})};
+window.deleteClient=id=>{if(confirm('Delete this client and their payment history?')){clients=clients.filter(c=>c.id!==id);save()}};
+window.wa=id=>{let c=clients.find(x=>x.id===id),digits=c.phone.replace(/\D/g,'');let msg=encodeURIComponent(`Hi ${c.name}, this is a follow-up from Ali Gym. Your pending balance is ${money(balance(c))}. Please let me know when convenient. Thank you.`);if(!digits){alert('Add a valid phone number first.');return}window.open(`https://wa.me/${digits}?text=${msg}`,'_blank')};
+$('search').oninput=render;
+document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>{x.classList.toggle('active',x===b);x.classList.toggle('secondary',x!==b)});render()});
+$('exportBtn').onclick=()=>{let blob=new Blob([JSON.stringify(clients,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='ali-gym-clients-backup.json';a.click();URL.revokeObjectURL(a.href)};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let data=JSON.parse(await f.text());if(!Array.isArray(data)||!confirm('Import will replace the current client list. Continue?'))return;clients=data;save();alert('Backup imported.')}catch{alert('This backup file is not valid.')}e.target.value=''};
+if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+render();
+</script>
+</body></html>

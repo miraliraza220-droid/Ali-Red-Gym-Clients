@@ -1,0 +1,10 @@
+{
+  "name": "Ali Gym Clients",
+  "short_name": "Ali Gym",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#111827",
+  "description": "Private gym client, payment and follow-up manager",
+  "icons": []
+}
